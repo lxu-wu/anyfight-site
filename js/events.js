@@ -25,6 +25,9 @@ document.addEventListener("auxclick", e=>{ if (e.button===1) openNewTab(e); }, t
 // carte de compo cliquable : Entrée l'ouvre aussi au clavier
 document.addEventListener("keydown", e=>{ if (e.key==="Enter" && e.target.classList?.contains("pc-open")) openBuildBig(e.target.dataset.bbig, e.target.dataset.bpair); });
 document.addEventListener("mousedown", e=>{ if (e.button===1 && e.target.closest?.(NAV_SEL)) e.preventDefault(); }, true);
+document.addEventListener("input", e=>{ if (e.target.closest?.(".modal")) saveModalDraft(); });
+document.addEventListener("change", e=>{ if (e.target.closest?.(".modal")) saveModalDraft(); });
+document.addEventListener("click", e=>{ if (e.target.closest?.(".modal")) setTimeout(saveModalDraft, 0); });
 // mémorise l'ouverture des sections repliables (l'événement « toggle » ne remonte pas : écoute en capture)
 document.addEventListener("toggle", e=>{ const d=e.target; if (d?.tagName==="DETAILS" && d.dataset.keep) S.openDet.set(d.dataset.keep, d.open); }, true);
 document.addEventListener("click", async e=>{
@@ -73,7 +76,10 @@ document.addEventListener("click", async e=>{
   if (ds.dec){ if (!decisionClick(ds.name, ds.dec)) setDecision(ds.name, ds.dec); return; }
   if (await sheetClick(t, ds)) return;
   if (ds.open){ openPlayer(ds.open, ds.optab); render(); return; }
-  if (ds.close || (ds.closebg && e.target===t)){ closeTop(); return; }
+  if (ds.close || (ds.closebg && e.target===t)){
+    if (ds.close && t.closest(".modal form") && t.textContent.trim().toLowerCase()==="annuler") clearModalDraft();
+    closeTop(); return;
+  }
   if (ds.sel!==undefined && t.type==="checkbox"){ t.checked?S.sel.add(ds.sel):S.sel.delete(ds.sel); render(); return; }
   if (t.id==="selAll"){ document.querySelectorAll("[data-sel]").forEach(b=>t.checked?S.sel.add(b.dataset.sel):S.sel.delete(b.dataset.sel)); render(); return; }
   if (ds.bulk){

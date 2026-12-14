@@ -42,7 +42,7 @@ async function warnSubmit(f){
     } else {
       const {error}=await sb.from("warnings").insert({player:n, kind, happened_on, call_name, reason, proof_path}); if (error) throw error;
     }
-    WARN_PROOF=null; S.modal=null; await Promise.all([loadWarnings(), loadFines()]);
+    WARN_PROOF=null; clearModalDraft(); S.modal=null; await Promise.all([loadWarnings(), loadFines()]);
     render();
     toast(finesOf(n).length>before ? `3e avertissement : amende de 5 M créée pour ${n}.` : `Avertissement ajouté pour ${n}.`, "ok");
   } catch(e){ toast("Avertissement non enregistré : "+(e.message||e)); btn.disabled=false; }
@@ -69,7 +69,7 @@ async function justifSubmit(f){
   const btn=f.querySelector("button[type=submit]"); btn.disabled=true;
   await saveDecisions(wid, [{player:n, decision:"justifie", note}]);
   if (to){ const ok=await savePlayers([n], {status:"afk", until:to, afk_from:from}); if (!ok){ btn.disabled=false; return; } }
-  S.modal=null; render(); toast(to ? `${n} : justifié, AFK du ${fmtD(from||today())} au ${fmtD(to)}.` : `${n} : justifié.`, "ok");
+  clearModalDraft(); S.modal=null; render(); toast(to ? `${n} : justifié, AFK du ${fmtD(from||today())} au ${fmtD(to)}.` : `${n} : justifié.`, "ok");
 }
 // Clic sur une décision du bilan : « Justifié / AFK » et « Avertissement » ouvrent leur fenêtre (re-cliquer retire la décision)
 function decisionClick(n, k){

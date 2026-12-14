@@ -301,8 +301,10 @@ async function reviewSubmit(){
     if (e2) toast("Review enregistrée, mais niveau non mis à jour : "+e2.message);
     await loadPlayers();
   }
-  await Promise.all([loadReviews(), loadReviewNotes(), loadVods()]); S.modal=null; render();
+  await Promise.all([loadReviews(), loadReviewNotes(), loadVods()]);
+  clearModalDraft();
   toast(R ? `Review de ${player} modifiée${back.length?` · ${back.length} VOD remise${back.length>1?"s":""} en attente`:""}.` : `Review de ${player} enregistrée.`,"ok");
+  S.modal=null; render();
 }
 async function setLevelDirect(el){
   const n=S.drawer, spec=el.dataset.lvlset, level=el.value||null;

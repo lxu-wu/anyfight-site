@@ -319,7 +319,7 @@ async function vodSubmit(){
   const row={player:M.player, poste:o.poste, url, recorded_on:v("vdDate")||today(), question:v("vdQ"), compo_id:o.compoId||null, build_id:o.b?.id??null};
   const {error}=await sb.from("vods").insert(row);
   if (error){ toast("VOD non envoyée : "+error.message); return; }
-  await loadVods(); S.modal=null; render(); toast(isSelfView(M.player)?"VOD envoyée aux reviewers.":"VOD ajoutée.","ok");
+  await loadVods(); clearModalDraft(); S.modal=null; render(); toast(isSelfView(M.player)?"VOD envoyée aux reviewers.":"VOD ajoutée.","ok");
 }
 // « Reviewer les N VOD » : une review pour toutes les VOD en attente d'un même poste
 const revAllBtns = pending => { if (!can("reviews_write")) return ""; const th=vodThreads(pending).filter(t=>t.vods.length>1);

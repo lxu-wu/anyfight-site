@@ -356,7 +356,7 @@ async function shotClick(t, ds){
 document.addEventListener("click", e=>{
   const c=e.target.closest?.("[data-specedit]"); if (!c || e.target.closest("button:not([data-specedit]),a,input,select")) return;
   const n=S.pp?.name || S.drawer; if (!n) return;
-  SE_FILE=null; S.modal={type:"specedit", name:n, branch:c.dataset.specedit||""}; render();
+  SE_FILE=null; S.modal={type:"specedit", name:n, branch:c.dataset.specedit||"", draftKey:c.dataset.specedit||""}; render();
   setTimeout(()=>document.getElementById(c.dataset.specedit ? "seZone" : "seBranch")?.focus(), 30);
 });
 document.addEventListener("keydown", e=>{ if (e.key==="Enter" && e.target.dataset?.specedit!=null && !e.target.matches("button")) e.target.click(); });
@@ -449,7 +449,7 @@ async function specEditSubmit(){
   const newTotal = raw!=="" && (!cur || +raw!==cur.value || max!==cur.max);
   // le joueur prouve sa spé par une capture ; le staff peut saisir sans
   if (newTotal && !SE_FILE && n===S.me?.player && !can("players_edit")) return err("Colle la capture de la branche (preuve du total).");
-  if (!newTotal && !SE_FILE && !changedIl.length) { S.modal=null; render(); return; }
+  if (!newTotal && !SE_FILE && !changedIl.length) { clearModalDraft(); S.modal=null; render(); return; }
   const btn=document.querySelector("#specEditForm button[type=submit]"); btn.disabled=true;
   try {
     if (SE_FILE){
@@ -461,7 +461,7 @@ async function specEditSubmit(){
       : [{player:n, branch:b, value, max_value:max, declared_at:today()}];
     const {error}=await sb.from("player_specs").insert(rows); if (error) throw error;
   } catch(e){ btn.disabled=false; return err("Non enregistré : "+(e.message||e)); }
-  SE_FILE=null; S.modal=null;
+  SE_FILE=null; clearModalDraft(); S.modal=null;
   await Promise.all([loadSpecs(), loadShots()]); render();
   toast(`${BRANCHES[b]} : ${value}/${max} enregistré.`,"ok");
 }
@@ -470,6 +470,7 @@ async function specEditSubmit(){
 document.addEventListener("change", e=>{
   if (e.target.id!=="seBranch" || S.modal?.type!=="specedit") return;
   S.modal={...S.modal, branch:e.target.value, picked:true}; render();
+  saveModalDraft();
 });
 document.addEventListener("click", e=>{
   if (!e.target.closest?.("[data-seaddw]")) return;

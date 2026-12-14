@@ -403,6 +403,131 @@ function sheetRoles(n){
 }
 
 /* ---------- panneau latéral + fenêtres ---------- */
+let MODAL_DRAFT_ERROR_KEY=null;
+function modalDraftKey(M=S.modal){
+  if (!M?.type) return null;
+  const identity=[M.type, M.name||"", M.player||"", M.id??"", M.edit??"", M.week||"",
+    M.type==="specedit"?(M.draftKey??M.branch??""):M.branch||"", M.reason||"", M.poste||"", M.vod??"", M.scope||""];
+  return `anyfight:modal-draft:v1:${S.me?.id||"guest"}:${encodeURIComponent(JSON.stringify(identity))}`;
+}
+function modalDraftControls(el){
+  return [...el.querySelectorAll(".modal input,.modal select,.modal textarea")].filter(x=>
+    !["button","submit","reset","image","file","hidden","password"].includes((x.type||"").toLowerCase()));
+}
+function modalDraftControlKeys(controls){
+  const counts=new Map();
+  return controls.map(control=>{
+    let base=control.id ? `id:${control.id}` : "";
+    if (!base) for (const key of ["rvthr","rvsent","crit","i"])
+      if (control.dataset[key]!==undefined){ base=`data:${key}:${control.dataset[key]}`; break; }
+    if (!base) base=`class:${control.className||control.tagName}:${control.type||""}`;
+    const occurrence=counts.get(base)||0;
+    counts.set(base, occurrence+1);
+    return control.id || ["rvthr","rvsent","crit","i"].some(key=>control.dataset[key]!==undefined)
+      ? base : `${base}:${occurrence}`;
+  });
+}
+function modalDraftStatus(el, message){
+  const modal=el.querySelector(".modal"), form=modal?.querySelector("form");
+  if (!form) return;
+  let status=modal.querySelector("[data-modal-draft-status]");
+  if (!status){ status=document.createElement("p"); status.className="hint"; status.dataset.modalDraftStatus="1"; modal.append(status); }
+  status.textContent=message;
+  status.hidden=!message;
+}
+function modalDraftError(key, message, error){
+  console.error(message, error);
+  if (MODAL_DRAFT_ERROR_KEY===key) return;
+  MODAL_DRAFT_ERROR_KEY=key;
+  toast(message);
+}
+function readModalDraft(key){
+  if (!key) return null;
+  try {
+    const raw=sessionStorage.getItem(key);
+    if (!raw) return null;
+    const draft=JSON.parse(raw);
+    if (draft && Array.isArray(draft.fields) && draft.fields.every(field=>field && typeof field.key==="string")) return draft;
+    modalDraftError(key, "Le brouillon de cette fenêtre est invalide et ne peut pas être restauré.", new Error("Invalid draft format"));
+    return null;
+  } catch(e){
+    modalDraftError(key, "Impossible de lire le brouillon de cette fenêtre dans le navigateur.", e);
+    return null;
+  }
+}
+function restoreModalDraftState(M, draft){
+  if (M.type==="vod" && draft?.state){
+    if (typeof draft.state.q==="string") M.q=draft.state.q;
+    if (typeof draft.state.pick==="string" || draft.state.pick===null) M.pick=draft.state.pick;
+  }
+  if (M.type==="specedit" && draft?.state && M.picked!==true){
+    if (typeof draft.state.branch==="string") M.branch=draft.state.branch;
+    if (typeof draft.state.picked==="boolean") M.picked=draft.state.picked;
+  }
+}
+function prepareModalDraftFields(el, M, draft){
+  if (!draft) return;
+  const keys=draft.fields.map(field=>field.key);
+  if (M.type==="review"){
+    const box=el.querySelector("#rvLinks"), desired=keys.filter(key=>key.startsWith("class:rv-url:")).length;
+    while (box && box.querySelectorAll(".rv-url").length<desired){
+      const input=document.createElement("input"); input.type="url"; input.className="rv-url";
+      input.placeholder="https://… lien de la VOD"; box.append(input);
+    }
+  }
+  if (M.type==="specedit"){
+    const box=el.querySelector("#seExtras"), desired=keys.filter(key=>key.startsWith("class:se-xn:")).length;
+    while (box && typeof seExtraRow==="function" && box.querySelectorAll(".se-xn").length<desired)
+      box.insertAdjacentHTML("beforeend", seExtraRow("", null));
+  }
+}
+function restoreModalDraftFields(el, draft){
+  if (!draft) return false;
+  const controls=modalDraftControls(el), keys=modalDraftControlKeys(controls);
+  const saved=new Map(draft.fields.map(field=>[field.key,field]));
+  let restored=0;
+  controls.forEach((control,i)=>{
+    const field=saved.get(keys[i]);
+    if (!field) return;
+    if (control.type==="checkbox" || control.type==="radio") control.checked=!!field.checked;
+    else if (control.multiple) {
+      const selected=new Set(field.values||[]);
+      [...control.options].forEach(option=>{ option.selected=selected.has(option.value); });
+    } else if (typeof field.value==="string") control.value=field.value;
+    restored++;
+  });
+  return restored>0;
+}
+function saveModalDraft(){
+  const el=document.getElementById("overlay"), key=modalDraftKey();
+  if (!key || el.hidden || !el.querySelector(".modal form")) return;
+  const controls=modalDraftControls(el), keys=modalDraftControlKeys(controls);
+  const fields=controls.map((control,i)=>{
+    const field={key:keys[i]};
+    if (control.type==="checkbox" || control.type==="radio") field.checked=control.checked;
+    else if (control.multiple) field.values=[...control.selectedOptions].map(option=>option.value);
+    else field.value=control.value;
+    return field;
+  });
+  const state=S.modal.type==="vod" ? {q:S.modal.q||"", pick:S.modal.pick??null}
+    : S.modal.type==="specedit" ? {branch:S.modal.branch||"", picked:!!S.modal.picked} : {};
+  try {
+    sessionStorage.setItem(key, JSON.stringify({fields, state}));
+    MODAL_DRAFT_ERROR_KEY=null;
+    modalDraftStatus(el, "Brouillon sauvegardé automatiquement pour cette session.");
+  } catch(e){
+    modalDraftStatus(el, "Brouillon non sauvegardé.");
+    modalDraftError(key, "Impossible de sauvegarder le brouillon dans le navigateur.", e);
+  }
+}
+function clearModalDraft(){
+  const key=modalDraftKey();
+  if (!key) return;
+  try {
+    sessionStorage.removeItem(key);
+    if (MODAL_DRAFT_ERROR_KEY===key) MODAL_DRAFT_ERROR_KEY=null;
+  } catch(e){ modalDraftError(key, "Impossible de supprimer le brouillon de cette fenêtre.", e); }
+}
 function renderOverlay(){
   const el=document.getElementById("overlay");
   if (S.modal?.type) return renderModal(el);
@@ -543,6 +668,8 @@ function renderModal(el){
   if (!el.hidden && el.dataset.modal===key && el.querySelector("form")){   // saisie en cours : on ne réécrit pas le formulaire
     return;
   }
+  const draftKey=modalDraftKey(M), draft=readModalDraft(draftKey);
+  restoreModalDraftState(M, draft);
   el.hidden=false; el.dataset.modal=key; delete el.dataset.name;
   let body="";
   if (M.type==="add"){
@@ -606,6 +733,9 @@ function renderModal(el){
       </form>`;
   }
   el.innerHTML=`<div class="overlay center" data-closebg="1"><div class="modal${M.type==="add"||M.type==="export"||M.type==="pexport"||M.type==="review"?" wide":M.type==="shot"?" shotm":M.type==="buildbig"?" bigm":M.type==="build"||M.type==="buildview"?" buildm":M.type==="vod"?" wide":""}" role="dialog">${body}</div></div>`;
+  prepareModalDraftFields(el, M, draft);
+  const restored=restoreModalDraftFields(el, draft);
+  if (el.querySelector(".modal form")) modalDraftStatus(el, restored ? "Brouillon restauré depuis cette session." : "");
   if (M.type==="shot") shotAfterRender();
   if (M.type==="pexport") refreshPlayersExport();
   if (M.type==="export") refreshExport();
@@ -756,7 +886,7 @@ async function sheetSubmit(f){
     await addEvent(name, "arrivee", sheet.joined_at||today(), "");
     if (note){ await sb.from("player_notes").insert({player:name, body:note}); await loadPlayerNotes(); }
     if (sheet.positions) learnSpecs(sheet.positions);
-    S.modal=null; render();   // on reste sur la page (ex. liste « Arrivées sans fiche ») pour enchaîner les fiches
+    clearModalDraft(); S.modal=null; render();   // on reste sur la page (ex. liste « Arrivées sans fiche ») pour enchaîner les fiches
     toast(`Fiche de ${name} créée.`,"ok");
     return true;
   }
@@ -769,7 +899,7 @@ async function sheetSubmit(f){
     if (!ok) return true;
     await addEvent(M.name, M.reason, date, note);
     const inG=roster().names.has(M.name);
-    S.modal=null; render();
+    clearModalDraft(); S.modal=null; render();
     toast(kick ? (inG ? `Kick de ${M.name} enregistré. Pense à le kicker en jeu.` : `Kick de ${M.name} enregistré.`) : `Départ de ${M.name} enregistré.`, "ok");
     return true;
   }
@@ -778,7 +908,7 @@ async function sheetSubmit(f){
     const ok=await savePlayers([M.name],{left_at:null, left_reason:null, left_note:"", joined_at:date});
     if (!ok) return true;
     await addEvent(M.name, "retour", date, note);
-    S.modal=null; render(); toast(`Retour de ${M.name} enregistré.`,"ok");
+    clearModalDraft(); S.modal=null; render(); toast(`Retour de ${M.name} enregistré.`,"ok");
     return true;
   }
   return false;
